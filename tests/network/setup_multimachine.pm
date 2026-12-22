@@ -12,7 +12,7 @@ use lockapi;
 use mm_network 'setup_static_mm_network';
 use utils qw(zypper_call permit_root_ssh set_hostname ping_size_check);
 use Utils::Systemd qw(disable_and_stop_service systemctl check_unit_file);
-use version_utils qw(is_sle is_opensuse);
+use version_utils qw(is_sle is_opensuse is_transactional);
 use serial_terminal 'select_serial_terminal';
 
 sub run {
@@ -38,6 +38,31 @@ sub run {
 
     # Configure the internal network an  try it
     setup_static_mm_network($is_server ? '10.0.2.101/24' : '10.0.2.102/24');
+    if (is_transactional) {
+        # Right after the static network setup the resolver is not reliable yet and
+        # the first package download in transactional-update fails with
+        # "Could not resolve host". NetworkManager rewrites /etc/resolv.conf on
+        # connection and dispatcher events, so one successful lookup proves
+        # nothing: only consecutive successes are trusted. getent uses the same
+        # libc resolver path as zypper and needs no extra package.
+        #
+        # A lookup can hang for longer than its own timeout, so every attempt is
+        # wrapped in 'timeout': script_run() would otherwise kill the test instead
+        # of reporting a failed probe. The wait is bounded by wall clock time.
+        my $host = 'updates.suse.com';
+        my $required_successes = 3;
+        my $consecutive_successes = 0;
+        my $deadline = time + 120;
+        while ($consecutive_successes < $required_successes && time < $deadline) {
+            my $ret = script_run("timeout -k 5 10 getent ahosts $host >/dev/null", timeout => 25);
+            $consecutive_successes = (defined $ret && $ret == 0) ? $consecutive_successes + 1 : 0;
+            sleep 2;
+        }
+        if ($consecutive_successes < $required_successes) {
+            record_info('network', script_output('cat /etc/resolv.conf; ip route show', proceed_on_failure => 1));
+            die "Name resolution of $host is not stable after the static network setup";
+        }
+    }
 
     # Set the hostname to identify both minions
     set_hostname $hostname;
