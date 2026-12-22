@@ -9,7 +9,7 @@
 use Mojo::Base 'consoletest';
 use testapi;
 use lockapi;
-use mm_network 'setup_static_mm_network';
+use mm_network qw(is_networkmanager setup_static_mm_network);
 use utils qw(zypper_call permit_root_ssh set_hostname ping_size_check);
 use Utils::Systemd qw(disable_and_stop_service systemctl check_unit_file);
 use version_utils qw(is_sle is_opensuse);
@@ -35,6 +35,15 @@ sub run {
     # Configure static network, disable firewall
     disable_and_stop_service($self->firewall) if check_unit_file($self->firewall);
     disable_and_stop_service('apparmor', ignore_failure => 1);
+
+    # Enable NetworkManager trace logging to help debug multimachine network issues
+    if (is_networkmanager) {
+        assert_script_run('mkdir -p /etc/NetworkManager/conf.d');
+        assert_script_run('printf "[logging]\nlevel=trace\n" > /etc/NetworkManager/conf.d/logging-level.conf');
+        systemctl('reload NetworkManager');
+        systemctl('restart NetworkManager');
+        sleep 10;
+    }
 
     # Configure the internal network an  try it
     setup_static_mm_network($is_server ? '10.0.2.101/24' : '10.0.2.102/24');
