@@ -120,7 +120,8 @@ main(){
   # Install latest nodejs version and sources
   zypper -n in --no-recommends "nodejs$NODE_LATEST_VERSION"
   NODE_FULL_VERSION=$(rpm -q nodejs${NODE_LATEST_VERSION} --qf '%{version}-%{release}')
-
+  echo "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRICHARD SLEEP 10"
+  sleep 10
   zypper -n si -D "nodejs$NODE_LATEST_VERSION"
 
   test_node_version $NODE_LATEST_VERSION
